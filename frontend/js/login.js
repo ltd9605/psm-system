@@ -26,7 +26,7 @@ function vAuth(reg) {
     <label>Mật khẩu<input id="a2" type="password" autocomplete="current-password">
     </label>` }</div>
     <button class="pri" style="width:100%" onclick="${ reg ? 'doReg()' : 'doLogin()' }">${ reg ? 'Tạo tài khoản' : 'Đăng nhập' }</button>
-    <p style="color:var(--mute);margin-top:14px">${ reg ? 'Đã có tài khoản? <a href="login.html" style="color:var(--acc)">Đăng nhập</a>' : 'Chưa có tài khoản? <a href="register.html" style="color:var(--acc)">Đăng ký</a><br><small>Dùng thử: khach/123 · admin/123 · nv1/123</small>' }</p>
+    <p style="color:var(--mute);margin-top:14px">${ reg ? 'Đã có tài khoản? <a href="login.html" style="color:var(--acc)">Đăng nhập</a>' : 'Chưa có tài khoản? <a href="register.html" style="color:var(--acc)">Đăng ký</a><br>' }</p>
     </div>
     </div>`;
 }
