@@ -239,7 +239,7 @@ function vAdmin() {
 function aOrders() {
   const staff = (o) => o.employee_name || db.employees.find((e) => e.id == o.employee_id)?.full_name || (o.employee_id ? '#' + o.employee_id : '—');
   const orders = ordersInReportPeriod();
-  return (isManager() ? reportBar() + '<p>Danh sách đơn hàng được lọc theo ngày tạo.</p>' : '') + tbl(
+  return (isManager() ? reportBar() : '') + tbl(
     ['Mã đơn', 'Khách', 'Điện thoại', 'Tổng tiền', 'Trạng thái', 'Ngày tạo', 'NV xử lý', ''],
     orders.slice().sort((a, b) => b.id - a.id).map((o) => [
       esc(o.order_code),
@@ -257,7 +257,7 @@ function aOrders() {
   );
 }
 
-const aInv = () => reportBar() + reportWarning() + '<p>Hóa đơn được lọc theo ngày xuất.</p>' + tbl(
+const aInv = () => reportBar() + reportWarning() + tbl(
   ['Mã hóa đơn', 'Đơn hàng', 'Nhân viên', 'Tổng tiền', 'Ngày xuất'],
   db.invoices.slice().sort((a, b) => b.id - a.id).map((i) => [
     esc(i.invoice_code),
@@ -444,7 +444,7 @@ function aDash() {
     <div class="card stat"><b>${products}</b><span>Tổng sản phẩm</span></div>
   </div>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
-    <div class="card"><h3>Đơn hàng theo trạng thái</h3><p>Đơn chờ theo ngày tạo; xác nhận, hoàn thành và hủy theo ngày chuyển trạng thái. Số liệu phản ánh trạng thái hiện tại của đơn.</p>${bs.map(([k, n]) => `<div class="hb"><span class="t">${ST[k][0]}</span><span class="b" style="width:${n / mb * 55}%"></span>${n}</div>`).join('')}</div>
+    <div class="card"><h3>Đơn hàng theo trạng thái</h3>${bs.map(([k, n]) => `<div class="hb"><span class="t">${ST[k][0]}</span><span class="b" style="width:${n / mb * 55}%"></span>${n}</div>`).join('')}</div>
     <div class="card"><h3>Đơn hàng gần đây</h3>${recent.map((o) => `<div class="line"><div class="g"><b>${esc(o.order_code)}</b><br><small style="color:var(--mute)">${esc(o.customer_name)}</small></div>${stag(o.status)}<b>${money(o.total_amount)}</b></div>`).join('') || '<div class="empty">Chưa có đơn hàng.</div>'}</div>
     <div class="card"><h3>Cần nhập thêm hàng</h3>${low.map((p) => `<div class="line"><div class="g">${esc(p.name)} ${esc(p.storage)}</div>${stock(p) || '<span class="tag bad">Hết hàng</span>'}</div>`).join('') || '<div class="empty">Tồn kho ổn định.</div>'}</div>
   </div>`;

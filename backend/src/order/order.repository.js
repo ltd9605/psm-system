@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import pool from "../config/database.js";
 import { AppError } from "../utils/AppError.js";
 
@@ -242,7 +242,7 @@ function decimalAmount(cents) {
 
 async function insertPendingOrder(order, totalAmount, connection) {
   for (let attempt = 1; ; attempt++) {
-    const orderCode = order.order_code ?? `ORD-${randomUUID()}`;
+    const orderCode = order.order_code ?? `ORD-${randomInt(0,99999)}`;
     try {
       const [result] = await connection.query(
         `INSERT INTO orders

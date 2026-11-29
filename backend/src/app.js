@@ -153,9 +153,9 @@ export function createApp() {
 const app = createApp();
 
 function startServer() {
-  const port = parseInteger(process.env.PORT || 3000, "PORT", 0, 65_535);
+  const port = parseInteger(process.env.PORT || 3000);
   const server = app.listen(port, () => {
-    console.log(`Server running on port ${server.address().port}`);
+    console.log(`Server running on port ${port}`);
   });
   let shuttingDown = false;
 
