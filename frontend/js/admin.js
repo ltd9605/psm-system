@@ -437,7 +437,7 @@ function aDash() {
   const recent = ordersInReportPeriod().sort((a, b) =>
     String(b.created_at).localeCompare(String(a.created_at)) || b.id - a.id).slice(0, 5);
   const low = db.products.filter((p) => p.quantity <= 5);
-  return `${reportBar()}${reportWarning()}<div class="stats">
+  return `${reportWarning()}<div class="stats">
     <div class="card stat"><b>${money(revenue)}</b><span>Tổng doanh thu</span></div>
     <div class="card stat"><b>${orders}</b><span>Đơn tạo mới</span></div>
     <div class="card stat"><b>${customers}</b><span>Khách hàng</span></div>
