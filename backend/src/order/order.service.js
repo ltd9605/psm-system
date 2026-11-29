@@ -131,6 +131,9 @@ async function applyOrderStatus(id, status, cancelReason, actor, connection) {
   changes[timestamp] = new Date();
   // DATETIME has second precision; prevent rounding into the next day.
   changes[timestamp].setMilliseconds(0);
+  if (status === "CONFIRMED" && order.employee_id === null) {
+    changes.employee_id = actor.userId;
+  }
   if (status === "CANCELLED") {
     await orderRepo.restoreOrderStock(id, connection);
     changes.cancel_reason = cancelReason.trim();

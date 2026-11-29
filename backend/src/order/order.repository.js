@@ -293,6 +293,7 @@ export async function updateOrder(id, order, connection = pool) {
     "customer_phone",
     "shipping_address",
     "status",
+    "employee_id",
     "confirmed_at",
     "completed_at",
     "cancelled_at",

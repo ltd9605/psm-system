@@ -230,10 +230,13 @@ test("Sales APIs and transactions on isolated MySQL", {
       v2: true, method: "PATCH", token: employee, body: { shipping_address: "New address" },
     });
     assert.equal(edited.body.data.shipping_address, "New address");
+    assert.equal(edited.body.data.employee_id, null);
     for (const [action, status] of [["approve", "CONFIRMED"], ["complete", "COMPLETED"]]) {
       const result = await request(`/orders/${orderId}/${action}`, { v2: true, method: "PUT", token: employee });
       assert.equal(result.status, 200);
       assert.equal(result.body.data.status, status);
+      assert.equal(result.body.data.employee_id, 1);
+      assert.equal(result.body.data.employee_name, "Employee");
     }
     const read = await request(`/invoices?order_id=${orderId}`, { v2: true, token: manager });
     assert.equal(read.status, 200);
@@ -394,7 +397,9 @@ test("Sales APIs and transactions on isolated MySQL", {
     const created = await sale(await product());
     assert.equal(created.status, 201);
     const id = created.body.id;
-    assert.equal((await action(id, "approve")).status, 200);
+    const approved = await request(`/orders/${id}/approve`, { method: "PUT", token: manager });
+    assert.equal(approved.status, 200);
+    assert.equal(approved.body.order.employee_id, created.body.employee_id);
     const results = await Promise.all([action(id, "complete"), action(id, "complete")]);
     assert.deepEqual(results.map(({ status }) => status).sort(), [200, 409]);
     const stored = await order(id);

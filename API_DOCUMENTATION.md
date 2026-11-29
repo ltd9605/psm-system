@@ -239,7 +239,7 @@ gửi NULL hoặc chuỗi rỗng sẽ xóa email. Không áp đặt unique hoặ
 | `/api/orders/:id` | `GET` | Khách sở hữu đơn hoặc Employee/Manager/Admin | Chi tiết đơn và `items`; đơn của khách khác trả 404. |
 | `/api/orders` | `POST` | Employee+ | Tạo đơn POS. Gửi `complete_now: true` để hoàn tất và xuất hóa đơn trong cùng transaction. |
 | `/api/orders/:id` | `PATCH` / `PUT` cũ | Employee+ | Sửa customer_name/customer_phone/shipping_address khi đơn PENDING/CONFIRMED. PATCH không nhận status. PUT cũ vẫn nhận chuyển trạng thái theo quy tắc cũ. |
-| `/api/orders/:id/approve` | `PUT` | Employee+ | Duyệt đơn sang `CONFIRMED`. |
+| `/api/orders/:id/approve` | `PUT` | Employee+ | Duyệt đơn sang `CONFIRMED` và gán nhân viên xác nhận nếu đơn chưa có người xử lý. |
 | `/api/orders/:id/complete` | `PUT` | Employee+ | Hoàn thành đơn và tạo hóa đơn trong cùng transaction; lỗi hóa đơn rollback cả trạng thái. |
 | `/api/orders/:id/cancel` | `PUT` | Employee+ | Hủy đơn và hoàn kho đúng một lần; bắt buộc có `cancel_reason`. |
 | `/api/orders/:id` | `DELETE` | Admin | Tương thích URL cũ bằng nghiệp vụ hủy; bắt buộc cancel_reason. Hoàn kho một lần, không hard delete. Đơn COMPLETED/CANCELLED trả 409. |
@@ -290,9 +290,10 @@ Chuyển trạng thái ghi người thao tác, trạng thái trước/sau và th
 | `CANCELLED` | Không có |
 
 Trạng thái không hợp lệ trả 400; chuyển trạng thái sai hoặc lặp lại trả 409.
-Các timestamp chuyển trạng thái do server thiết lập. Action không ghi đè người
-tạo đơn; hóa đơn ghi nhận nhân viên hoàn thành từ token. Hủy đơn và hoàn thành
-khóa cùng bản ghi đơn để không hoàn kho hoặc xuất hóa đơn lặp khi có request đồng thời.
+Server thiết lập các timestamp chuyển trạng thái. Khi xác nhận, hệ thống gán
+nhân viên từ token cho đơn chưa có người xử lý và giữ người đã được gán cho đơn
+POS. Hóa đơn ghi nhận nhân viên hoàn thành từ token. Hủy đơn và hoàn thành khóa
+cùng bản ghi đơn để ngăn hoàn kho hoặc xuất hóa đơn lặp khi có request đồng thời.
 
 ### Ngày báo cáo và ghi nhận doanh thu
 
