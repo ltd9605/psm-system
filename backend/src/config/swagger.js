@@ -1,5 +1,6 @@
 import swaggerJSDoc from "swagger-jsdoc";
 import swaggerUi from "swagger-ui-express";
+import { fileURLToPath } from "node:url";
 
 const options = {
   definition: {
@@ -7,16 +8,22 @@ const options = {
     info: {
       title: "PSM System API Documentation",
       version: "1.0.0",
-      description:
-        "Automatically generated API documentation for the PSM System",
+      description: "Send X-PSM-API-Version: 2 for data/pagination envelopes and errors with code and message.",
     },
     servers: [
       {
-        url: "http://localhost:3000",
-        description: "Development Server",
+        url: "/",
       },
     ],
     components: {
+      parameters: {
+        ApiVersion: {
+          name: "X-PSM-API-Version",
+          in: "header",
+          description: "Select the v2 JSON format. Omit for the legacy format.",
+          schema: { type: "string", enum: ["2"] },
+        },
+      },
       securitySchemes: {
         bearerAuth: {
           type: "http",
@@ -31,12 +38,21 @@ const options = {
       },
     ],
   },
-  apis: ["./src/**/*.routes.js", "./src/**/*.js"],
+  apis: [fileURLToPath(new URL("../", import.meta.url)).replaceAll("\\", "/") + "**/*.js"],
 };
 
-const swaggerSpec = swaggerJSDoc(options);
-
 export function setupSwagger(app) {
+  const swaggerSpec = swaggerJSDoc(options);
+  for (const definition of Object.values(swaggerSpec.paths)) {
+    for (const method of ["get", "post", "put", "patch", "delete"]) {
+      const operation = definition[method];
+      if (operation) {
+        operation.parameters = [
+          ...(operation.parameters ?? []),
+          { $ref: "#/components/parameters/ApiVersion" },
+        ];
+      }
+    }
+  }
   app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec));
-  console.log("Swagger Docs available at http://localhost:3000/api-docs");
 }

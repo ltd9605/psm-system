@@ -13,6 +13,7 @@ router.get("/", authenticate, employeeOnly, orderController.getOrders);
 router.get("/stats", authenticate, managerOnly, orderController.getOrderStats);
 router.get("/:id", authenticate, orderController.getOrderById);
 router.post("/", authenticate, employeeOnly, orderController.createOrder);
+router.patch("/:id", authenticate, employeeOnly, orderController.updateOrder);
 router.put("/:id", authenticate, employeeOnly, orderController.updateOrder);
 router.delete("/:id", authenticate, adminOnly, orderController.deleteOrder);
 

@@ -1,4 +1,6 @@
 import pool from "../config/database.js";
+import { AppError } from "../utils/AppError.js";
+import { lockActiveCustomerForOrder, placeOrder, withOrderTransaction } from "../order/order.repository.js";
 
 export async function findCustomers(filters = {}) {
   const { search, limit, offset } = filters;
@@ -14,7 +16,7 @@ export async function findCustomers(filters = {}) {
             created_at,
             updated_at
         FROM customers
-        WHERE 1=1
+        WHERE status = 'ACTIVE' AND (username IS NULL OR username <> 'walkin-pos')
     `;
 
   const params = [];
@@ -53,7 +55,7 @@ export async function findCustomerById(id) {
             created_at,
             updated_at
         FROM customers
-        WHERE id = ?
+        WHERE id = ? AND status = 'ACTIVE' AND (username IS NULL OR username <> 'walkin-pos')
         LIMIT 1
         `,
     [id],
@@ -62,56 +64,19 @@ export async function findCustomerById(id) {
   return rows[0] ?? null;
 }
 
-export async function createCustomer(customer) {
-  const { full_name, username, phone, password, email, address } = customer;
-
-  const [result] = await pool.query(
-    `
-        INSERT INTO customers (
-            full_name,
-            username,
-            phone,
-            password,
-            email,
-            address
-        )
-        VALUES (?, ?, ?, ?, ?, ?)
-        `,
-    [full_name, username, phone, password, email, address],
-  );
-
-  return result.insertId;
-}
-
 export async function updateCustomer(id, customer) {
-  const { full_name, username, phone, password, email, address } = customer;
-
-  let sql = `
-        UPDATE customers
-        SET
-            full_name = ?,
-            username = ?,
-            phone = ?,
-            email = ?,
-            address = ?
-    `;
-  const params = [full_name, username, phone, email, address];
-
-  if (password) {
-    sql += `, password = ?`;
-    params.push(password);
-  }
-
-  sql += ` WHERE id = ?`;
-  params.push(id);
-
-  const [result] = await pool.query(sql, params);
-
+  const allowed = ["full_name", "username", "phone", "email", "address", "password"];
+  const keys = allowed.filter((key) => customer[key] !== undefined);
+  if (!keys.length) return 0;
+  const [result] = await pool.query(
+    `UPDATE customers SET ${keys.map((key) => `${key} = ?`).join(", ")} WHERE id = ? AND status = 'ACTIVE'`,
+    [...keys.map((key) => customer[key]), id],
+  );
   return result.affectedRows;
 }
 
 export async function deleteCustomer(id) {
-  const [result] = await pool.query(`DELETE FROM customers WHERE id = ?`, [id]);
+  const [result] = await pool.query(`UPDATE customers SET status = 'DELETED' WHERE id = ? AND status = 'ACTIVE'`, [id]);
 
   return result.affectedRows;
 }
@@ -126,9 +91,13 @@ export async function getCartByCustomerId(customerId) {
 
 export async function createCart(customerId) {
   const [result] = await pool.query(
-    `INSERT INTO carts (customer_id) VALUES (?)`,
+    `INSERT INTO carts (customer_id)
+     SELECT c.id FROM customers c WHERE c.id = ? AND c.status = 'ACTIVE'
+     AND (c.username IS NULL OR c.username <> 'walkin-pos')
+     ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(carts.id)`,
     [customerId],
   );
+  if (!result.affectedRows) throw new AppError("Customer not found", 404);
   return result.insertId;
 }
 
@@ -140,16 +109,16 @@ export async function getCartItem(cartId, productId) {
   return rows[0] ?? null;
 }
 
-export async function addCartItem(cartId, productId, quantity) {
-  const [result] = await pool.query(
+export async function addCartItem(cartId, productId, quantity, connection = pool) {
+  const [result] = await connection.query(
     `INSERT INTO cart_items (cart_id, product_id, quantity) VALUES (?, ?, ?)`,
     [cartId, productId, quantity],
   );
   return result.insertId;
 }
 
-export async function updateCartItemQuantity(cartItemId, newQuantity) {
-  const [result] = await pool.query(
+export async function updateCartItemQuantity(cartItemId, newQuantity, connection = pool) {
+  const [result] = await connection.query(
     `UPDATE cart_items SET quantity = ? WHERE id = ?`,
     [newQuantity, cartItemId],
   );
@@ -161,6 +130,54 @@ export async function removeCartItem(cartItemId) {
     cartItemId,
   ]);
   return result.affectedRows;
+}
+
+export async function setCartItem(customerId, productId, quantity, increment) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [customers] = await connection.query(
+      `SELECT id FROM customers WHERE id = ? AND status = 'ACTIVE'
+       AND (username IS NULL OR username <> 'walkin-pos') FOR UPDATE`, [customerId],
+    );
+    if (!customers.length) throw new AppError("Customer not found", 404);
+    const [carts] = await connection.query(`SELECT id FROM carts WHERE customer_id = ? FOR UPDATE`, [customerId]);
+    let cartId = carts[0]?.id;
+    if (!cartId) {
+      if (!increment) throw new AppError("Cart not found", 404);
+      const [result] = await connection.query(`INSERT INTO carts (customer_id) VALUES (?)`, [customerId]);
+      cartId = result.insertId;
+    }
+    const [products] = await connection.query(
+      `SELECT p.id, p.quantity, p.status,
+       (SELECT b.status FROM brands b WHERE b.id = p.brand_id) AS brand_status
+       FROM products p WHERE p.id = ? FOR UPDATE`, [productId],
+    );
+    const product = products[0];
+    if (!product) throw new AppError("Product not found", 404);
+    if (product.status !== "ACTIVE" || product.brand_status !== "ACTIVE") {
+      throw new AppError("Product is not available", 409);
+    }
+    const [items] = await connection.query(
+      `SELECT id, quantity FROM cart_items WHERE cart_id = ? AND product_id = ? FOR UPDATE`, [cartId, productId],
+    );
+    const item = items[0];
+    if (!increment && !item) throw new AppError("Product not in cart", 400);
+    const newQuantity = increment ? (item?.quantity || 0) + quantity : quantity;
+    if (!Number.isSafeInteger(newQuantity) || newQuantity < 1 || newQuantity > 999) {
+      throw new AppError("Cart quantity must be between 1 and 999", 400);
+    }
+    if (newQuantity > product.quantity) throw new AppError("Not enough stock", 409);
+    if (item) await updateCartItemQuantity(item.id, newQuantity, connection);
+    else await addCartItem(cartId, productId, newQuantity, connection);
+    await connection.commit();
+    return { message: item ? "Cart item quantity updated" : "Product added to cart", cartId, productId, quantity: newQuantity };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
 }
 
 export async function getCartWithItems(customerId) {
@@ -194,130 +211,42 @@ export async function getCartWithItems(customerId) {
   return cart;
 }
 
-export async function createOrderFromCart(customer, cart, shippingAddress) {
-  const connection = await pool.getConnection();
-  try {
-    await connection.beginTransaction();
-
-    let totalAmount = 0;
-    for (const item of cart.items) {
-      const [rows] = await connection.query(
-        `SELECT quantity, price, name FROM products WHERE id = ? FOR UPDATE`,
-        [item.product_id],
-      );
-      if (rows.length === 0)
-        throw new Error(`Product ${item.product_id} not found`);
-      const product = rows[0];
-
-      if (product.quantity < item.quantity) {
-        throw new Error(`Not enough stock for product ${product.name}`);
-      }
-
-      totalAmount += Number(product.price) * item.quantity;
-    }
-
-    const orderCode = `ORD-${Date.now()}`;
-    const [orderResult] = await connection.query(
-      `INSERT INTO orders (order_code, customer_id, customer_name, customer_phone, shipping_address, status, total_amount)
-             VALUES (?, ?, ?, ?, ?, 'PENDING', ?)`,
-      [
-        orderCode,
-        customer.id,
-        customer.full_name,
-        customer.phone,
-        shippingAddress || customer.address,
-        totalAmount,
-      ],
+export function createOrderFromCart(customer, cart, shippingAddress) {
+  return withOrderTransaction(async (connection) => {
+    const activeCustomer = await lockActiveCustomerForOrder(customer.id, connection);
+    const [cartRows] = await connection.query(
+      `SELECT id FROM carts WHERE id = ? AND customer_id = ? FOR UPDATE`,
+      [cart.id, activeCustomer.id],
     );
-    const orderId = orderResult.insertId;
-
-    for (const item of cart.items) {
-      const [rows] = await connection.query(
-        `SELECT price, name FROM products WHERE id = ?`,
-        [item.product_id],
-      );
-      const product = rows[0];
-      const subtotal = Number(product.price) * item.quantity;
-
-      await connection.query(
-        `INSERT INTO order_items (order_id, product_id, product_name, quantity, unit_price, subtotal)
-                 VALUES (?, ?, ?, ?, ?, ?)`,
-        [
-          orderId,
-          item.product_id,
-          product.name,
-          item.quantity,
-          product.price,
-          subtotal,
-        ],
-      );
-
-      await connection.query(
-        `UPDATE products SET quantity = quantity - ? WHERE id = ?`,
-        [item.quantity, item.product_id],
-      );
+    if (cartRows.length === 0) {
+      throw new AppError("Cart not found", 404);
     }
-
-    await connection.query(`DELETE FROM cart_items WHERE cart_id = ?`, [
-      cart.id,
-    ]);
-
-    await connection.commit();
-    return orderId;
-  } catch (error) {
-    await connection.rollback();
-    throw error;
-  } finally {
-    connection.release();
-  }
-}
-
-export async function cancelCustomerOrder(customerId, orderId, cancelReason) {
-  const connection = await pool.getConnection();
-  try {
-    await connection.beginTransaction();
-
-    const [orderRows] = await connection.query(
-      `SELECT id, status FROM orders WHERE id = ? AND customer_id = ? FOR UPDATE`,
-      [orderId, customerId],
-    );
-
-    if (orderRows.length === 0) {
-      throw new Error("Order not found or does not belong to you");
-    }
-
-    const order = orderRows[0];
-    if (order.status !== "PENDING") {
-      throw new Error("Only pending orders can be cancelled");
-    }
-
     const [items] = await connection.query(
-      `SELECT product_id, quantity FROM order_items WHERE order_id = ?`,
-      [orderId],
+      `SELECT product_id, quantity FROM cart_items
+       WHERE cart_id = ? ORDER BY product_id FOR UPDATE`,
+      [cart.id],
     );
-
+    if (items.length === 0) {
+      throw new AppError("Cart is empty", 400);
+    }
     for (const item of items) {
-      await connection.query(
-        `UPDATE products SET quantity = quantity + ? WHERE id = ?`,
-        [item.quantity, item.product_id],
-      );
+      if (!Number.isSafeInteger(item.quantity) || item.quantity <= 0) {
+        throw new AppError("Cart quantity must be a positive integer", 400);
+      }
     }
 
-    await connection.query(
-      `UPDATE orders
-       SET status = 'CANCELLED', cancelled_at = NOW(), cancel_reason = ?
-       WHERE id = ?`,
-      [cancelReason, orderId],
-    );
+    const orderId = await placeOrder({
+      customer_id: activeCustomer.id,
+      employee_id: null,
+      customer_name: activeCustomer.full_name,
+      customer_phone: activeCustomer.phone,
+      shipping_address: shippingAddress || activeCustomer.address,
+      items,
+    }, connection, { checkout: true });
 
-    await connection.commit();
-    return true;
-  } catch (error) {
-    await connection.rollback();
-    throw error;
-  } finally {
-    connection.release();
-  }
+    await connection.query(`DELETE FROM cart_items WHERE cart_id = ?`, [cart.id]);
+    return orderId;
+  });
 }
 
 export async function getCustomerOrders(customerId, status) {

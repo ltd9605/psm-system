@@ -1,5 +1,22 @@
 import pool from "../config/database.js";
 
+export async function findRoles() {
+  const [rows] = await pool.query(
+    `SELECT id, name, name AS role_key FROM roles
+     WHERE name IN ('ADMIN', 'EMPLOYEE', 'MANAGER') ORDER BY name`,
+  );
+  return rows;
+}
+
+export async function findRoleById(id) {
+  const [rows] = await pool.query(
+    `SELECT id, name FROM roles
+     WHERE id = ? AND name IN ('ADMIN', 'EMPLOYEE', 'MANAGER') LIMIT 1`,
+    [id],
+  );
+  return rows[0] ?? null;
+}
+
 export async function findEmployees(filters = {}) {
   const { search, status, roleId, limit, offset } = filters;
 
@@ -9,6 +26,7 @@ export async function findEmployees(filters = {}) {
             e.full_name,
             e.username,
             e.phone,
+            e.email,
             e.status,
             e.role_id,
             e.created_at,
@@ -22,8 +40,8 @@ export async function findEmployees(filters = {}) {
   const params = [];
 
   if (search) {
-    sql += ` AND (e.full_name LIKE ? OR e.username LIKE ? OR e.phone LIKE ?)`;
-    params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    sql += ` AND (e.full_name LIKE ? OR e.username LIKE ? OR e.phone LIKE ? OR e.email LIKE ?)`;
+    params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
   }
 
   if (status) {
@@ -60,6 +78,7 @@ export async function findEmployeeById(id) {
             e.full_name,
             e.username,
             e.phone,
+            e.email,
             e.status,
             e.role_id,
             e.created_at,
@@ -82,6 +101,7 @@ export async function createEmployee(employee) {
     username,
     password,
     phone,
+    email = null,
     status = "ACTIVE",
     role_id,
   } = employee;
@@ -93,19 +113,20 @@ export async function createEmployee(employee) {
             username,
             password,
             phone,
+            email,
             status,
             role_id
         )
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         `,
-    [full_name, username, password, phone, status, role_id],
+    [full_name, username, password, phone, email, status, role_id],
   );
 
   return result.insertId;
 }
 
 export async function updateEmployee(id, employee) {
-  const { full_name, username, password, phone, status, role_id } = employee;
+  const { full_name, username, password, phone, email, status, role_id } = employee;
 
   let sql = `
         UPDATE employees
@@ -113,10 +134,15 @@ export async function updateEmployee(id, employee) {
             full_name = ?,
             username = ?,
             phone = ?,
-            status = ?,
+            status = COALESCE(?, status),
             role_id = ?
     `;
-  const params = [full_name, username, phone, status, role_id];
+  const params = [full_name, username, phone, status ?? null, role_id];
+
+  if (email !== undefined) {
+    sql += `, email = ?`;
+    params.push(email);
+  }
 
   if (password) {
     sql += `, password = ?`;

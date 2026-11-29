@@ -1,5 +1,9 @@
 import * as employeeService from "./employee.service.js";
 
+export async function getRoles(req, res) {
+  res.status(200).json(await employeeService.getRoles());
+}
+
 export async function getEmployees(req, res) {
   const filters = req.query;
   const employees = await employeeService.getEmployees(filters);

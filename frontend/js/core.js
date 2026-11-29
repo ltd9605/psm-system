@@ -182,7 +182,7 @@ function goBrand(id) {
 function pcard(p) {
   return `<div class="card pc" onclick="pdetail(${ p.id })">
     <span class="dc">-${ disc(p) }%</span>${ ph(p) }<div class="nm">${ esc(p.name) }</div>
-    <div class="meta">${ p.storage } · ${ esc(p.p_color) }</div>
+    <div class="meta">${ esc(p.storage) } · ${ esc(p.p_color) }</div>
     <div class="pr">${ money(p.price) } <span class="old">${ money(oldP(p)) }</span>
     </div>
     <div class="meta">★ ${ rate(p) } · Trả góp 0%</div>
@@ -204,7 +204,7 @@ function drawer(open) {
   }
   const was = d.classList.contains('on'),
     L = cart().list,
-    t = L.reduce((s, i) => s + pr(i.product_id).price * i.quantity, 0);
+    t = L.reduce((s, i) => s + (pr(i.product_id)?.price || 0) * i.quantity, 0);
   d.innerHTML = `<div class="ov" onclick="drawer()">
     </div>
     <aside>
@@ -214,6 +214,7 @@ function drawer(open) {
     </div>
     <div style="flex:1;overflow:auto">${ L.map(i => {
     const p = pr(i.product_id);
+    if (!p) return `<div class="line"><div class="g"><b>${esc(i.product_name || ('Sản phẩm #' + i.product_id))}</b><br>Không còn bán</div><button class="ghost sm" onclick="delCart(${i.product_id})">Xóa</button></div>`;
     return `<div class="line">${ ph(p, 's') }<div class="g">
     <b>${ esc(p.name) }</b>
     <br>
@@ -373,10 +374,17 @@ const art = (p, v) => {
     <ellipse cx="150" cy="282" rx="70" ry="7" fill="#000" opacity=".12"/>${ b }</svg>`;
 };
 
-const imgs = p => p.image_url ? [p.image_url, ...p.gallery || []] : [0, 1, 2].map(v => 'data:image/svg+xml;utf8,' + encodeURIComponent(art(p, v)));
+const imgs = p => {
+  const images = [p.image_url, ...(Array.isArray(p.gallery) ? p.gallery : [])].filter((value) => {
+    if (typeof value !== 'string' || !value) return false;
+    try { return ['http:', 'https:'].includes(new URL(value, location.origin).protocol); }
+    catch { return false; }
+  });
+  return images.length ? images : [0, 1, 2].map(v => 'data:image/svg+xml;utf8,' + encodeURIComponent(art(p, v)));
+};
 
 const ph = (p, c = '') => `<div class="ph ${ c }">
-    <img src="${ imgs(p)[0] }" alt="${ esc(p.name) }" loading="lazy">
+    <img src="${ esc(imgs(p)[0]) }" alt="${ esc(p.name) }" loading="lazy">
     </div>`;
 
 let gi = 0,
@@ -465,7 +473,8 @@ function cart() {
 
 // Đặt số lượng một sản phẩm trong giỏ (qty <= 0 là xóa). Khách đăng nhập: lưu qua API
 async function cartSet(id, qty) {
-  if (qty > pr(id).quantity) return toast('Không đủ hàng trong kho');
+  const product = pr(id);
+  if (qty > 0 && (!product || qty > product.quantity)) return toast('Không đủ hàng trong kho');
   if (ses?.t == 'c') {
     const had = cartQty(id) > 0;
     const done = await act(async () => {
@@ -535,7 +544,7 @@ async function confirmCancelOrder(id) {
 async function detail(id) {
   const o = await act(() => (ses.t == 'c' ? S.myOrder(id) : S.order(id)));
   if (!o) return;
-  modal(`<h3>${o.order_code} ${stag(o.status)}</h3>
+  modal(`<h3>${esc(o.order_code)} ${stag(o.status)}</h3>
     <p style="color:var(--mute)">${esc(o.customer_name)} · ${esc(o.customer_phone)}<br>${esc(o.shipping_address || 'Mua tại quầy')}</p>
     ${o.status == 'cancelled' && o.cancel_reason ? `<p><b>Lý do hủy:</b> ${esc(o.cancel_reason)}</p>` : ''}
     ${o.items.map((i) => `<div class="line"><div class="g">${esc(i.product_name)}<br><small style="color:var(--mute)">${i.quantity} × ${money(i.unit_price)}</small></div><b>${money(i.subtotal)}</b></div>`).join('')}

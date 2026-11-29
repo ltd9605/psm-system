@@ -1,3 +1,4 @@
+import { AppError, normalizeAliases } from "../utils/AppError.js";
 import * as customerService from "./customer.service.js";
 
 export async function getCustomers(req, res) {
@@ -31,12 +32,13 @@ export async function deleteCustomer(req, res) {
 
 export async function addProductToCart(req, res) {
   const { id: customerId } = req.params;
-  const { productId, quantity } = req.body;
+  const { productId, quantity } = normalizeAliases(req.body, { product_id: "productId" }) || {};
+  if (Object.keys(req.body || {}).some((key) => /^(productId|product_id|quantity)\[/.test(key))) {
+    throw new AppError("Invalid cart fields", 400);
+  }
 
-  if (!productId || !quantity) {
-    return res
-      .status(400)
-      .json({ error: "productId and quantity are required" });
+  if (productId == null || quantity == null) {
+    throw new AppError("productId and quantity are required", 400);
   }
 
   const result = await customerService.addProductToCart(
@@ -49,10 +51,10 @@ export async function addProductToCart(req, res) {
 
 export async function updateCartItem(req, res) {
   const { id: customerId, productId } = req.params;
-  const { quantity } = req.body;
+  const { quantity } = req.body || {};
 
-  if (!quantity) {
-    return res.status(400).json({ error: "quantity is required" });
+  if (quantity == null) {
+    throw new AppError("quantity is required", 400);
   }
 
   const result = await customerService.updateCartItem(
@@ -87,14 +89,14 @@ export async function cancelOrder(req, res) {
     customerId,
     orderId,
     req.body?.cancel_reason,
+    req.user,
   );
   res.status(200).json(result);
 }
 
 export async function getOrders(req, res) {
   const { id: customerId } = req.params;
-  const { status } = req.query;
-  const orders = await customerService.getOrders(customerId, status);
+  const orders = await customerService.getOrders(customerId, req.query);
   res.status(200).json(orders);
 }
 

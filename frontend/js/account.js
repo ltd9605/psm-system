@@ -14,7 +14,7 @@ function vAccount() {
     <div>
     <h2>Đơn hàng của tôi</h2>${ os.length ? `<div class="card">${ os.map(o => `<div class="line">
     <div class="g">
-    <b>${ o.order_code }</b> ${ stag(o.status) }<br>
+    <b>${ esc(o.order_code) }</b> ${ stag(o.status) }<br>
     <small style="color:var(--mute)">${ o.created_at }</small>${ o.status == 'cancelled' && o.cancel_reason ? `<br><small>Lý do hủy: ${ esc(o.cancel_reason) }</small>` : '' }
     </div>
     <b>${ money(o.total_amount) }</b>

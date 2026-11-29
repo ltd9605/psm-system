@@ -22,14 +22,14 @@ function vProduct(id) {
 <div class="pg2">
     <div>
     <div class="mi">
-    <img id="mi" src="${ im[0] }" alt="${ esc(p.name) }">
+    <img id="mi" src="${ esc(im[0]) }" alt="${ esc(p.name) }">
     </div>
     <div class="th">${ im.map((s, i) => `<button class="${ i ? '' : 'on' }" onclick="setGi(${ i })" aria-label="Ảnh ${ i + 1 }">
-    <img src="${ s }" alt="">
+    <img src="${ esc(s) }" alt="">
     </button>`).join('') }</div>
     </div>
 <div>
-    <h1 style="font-size:26px">${ esc(p.name) } ${ p.storage }</h1>
+    <h1 style="font-size:26px">${ esc(p.name) } ${ esc(p.storage) }</h1>
     <div style="color:var(--mute)">★ ${ rate(p) } · ${ p.id * 37 + 120 } đánh giá · ${ esc(brand(p.brand_id)) }</div>
     <div class="pr" style="font-size:30px;font-weight:800;color:var(--bad);margin:10px 0">${ money(p.price) } <span class="old" style="font-size:16px">${ money(oldP(p)) }</span> <span class="tag bad">-${ disc(p) }%</span>
     </div>

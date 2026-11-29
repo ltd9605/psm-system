@@ -28,7 +28,7 @@ export async function findBrandById(id) {
 }
 
 export async function createBrand(brand) {
-  const { name, description, status = "ACTIVE" } = brand;
+  const { name, description = null, status = "ACTIVE" } = brand;
   const [result] = await pool.query(
     `INSERT INTO brands (name, description, status) VALUES (?, ?, ?)`,
     [name, description, status],

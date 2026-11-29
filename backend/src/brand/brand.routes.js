@@ -8,6 +8,7 @@ const router = express.Router();
 router.get("/", brandController.getBrands);
 router.get("/:id", brandController.getBrandById);
 router.post("/", authenticate, managerOnly, brandController.createBrand);
+router.patch("/:id", authenticate, managerOnly, brandController.updateBrand);
 router.put("/:id", authenticate, managerOnly, brandController.updateBrand);
 router.delete("/:id", authenticate, managerOnly, brandController.deleteBrand);
 

@@ -6,14 +6,8 @@
 
 /* ---------- 1. Cấu hình (nhóm chỉnh ở đây) ---------- */
 const API_URL = 'http://localhost:3000/api';
+const API_VERSION_HEADER = 'X-PSM-API-Version';
 
-// role_id -> quyền. Cần đối chiếu với bảng roles trong SQL của nhóm
-const ROLE_KEYS = { 1: 'ADMIN', 2: 'MANAGER', 3: 'EMPLOYEE' };
-const ROLES = [
-  { id: 1, name: 'Admin' },
-  { id: 2, name: 'Manager' },
-  { id: 3, name: 'Employee' },
-];
 const RANK = { EMPLOYEE: 1, MANAGER: 2, ADMIN: 3 };
 
 // Chức năng giao diện có nhưng API/SQL của nhóm chưa có. Đổi thành true khi nhóm bổ sung
@@ -28,7 +22,7 @@ const GUEST_KEY = 'ph_guest';
 
 /* ---------- 2. Bộ nhớ tạm của trang (dữ liệu thật nằm trong MySQL) ---------- */
 const db = {
-  roles: ROLES,
+  roles: [],
   employees: [],
   brands: [],
   products: [],
@@ -42,6 +36,7 @@ const db = {
 };
 let ses = null; // { t: 'c' | 'e', id }, null nếu chưa đăng nhập
 let CUR = null; // thông tin người đang đăng nhập
+let reportFilters = {};
 
 /* ---------- 3. Tiện ích chuyển đổi dữ liệu ---------- */
 const pick = (o, keys, d) => {
@@ -50,7 +45,17 @@ const pick = (o, keys, d) => {
 };
 const num = (v) => (v === null || v === undefined || v === '' ? 0 : Number(v));
 const lower = (s) => String(s || '').toLowerCase();
-const dt = (s) => (s ? String(s).replace('T', ' ').slice(0, 16) : s);
+const dt = (s) => {
+  if (!s) return s;
+  const value = String(s);
+  if (!/(Z|[+-]\d{2}:\d{2})$/i.test(value)) return value.replace('T', ' ').slice(0, 16);
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(date);
+};
 const omit = ({ password, ...rest }) => rest;
 
 // API trả camelCase hay snake_case đều được: frontend luôn dùng snake_case
@@ -129,13 +134,12 @@ const nInvoice = (i) => ({
   employee_name: pick(i, ['employee_name', 'employee_full_name', 'full_name']),
 });
 
-// Quyền của nhân viên: ưu tiên tên vai trò (nếu API trả), sau đó role_id
+// Quyền dùng role key; ID chỉ tra cứu trong danh sách do backend cung cấp.
 function roleOf(u) {
-  if (u.role_key) return u.role_key;
-  const name = lower(u.role_name || (typeof u.role == 'string' ? u.role : u.role?.name));
-  if (/admin/.test(name)) return 'ADMIN';
-  if (/manager|quản lý/.test(name)) return 'MANAGER';
-  return ROLE_KEYS[u.role_id] || 'EMPLOYEE';
+  const key = String(u?.role_key || u?.role_name ||
+    (typeof u?.role == 'string' ? u.role : u?.role?.name) ||
+    db.roles.find((r) => r.id == u?.role_id)?.role_key || '').toUpperCase();
+  return Object.hasOwn(RANK, key) ? key : null;
 }
 
 /* ---------- 4. Phiên đăng nhập (sessionStorage, mất khi đóng tab) ---------- */
@@ -193,6 +197,7 @@ async function api(path, method = 'GET', body) {
       method,
       headers: {
         'Content-Type': 'application/json',
+        [API_VERSION_HEADER]: '2',
         ...(token && { Authorization: 'Bearer ' + token }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -203,11 +208,13 @@ async function api(path, method = 'GET', body) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401) clearSession();
-    const err = new Error(data.message || data.error || 'Có lỗi xảy ra');
+    const err = new Error(data.error?.message || data.message ||
+      (typeof data.error === 'string' ? data.error : 'Có lỗi xảy ra'));
     err.status = res.status;
+    err.code = data.error?.code;
     throw err;
   }
-  return snake(data);
+  return res.headers.get(API_VERSION_HEADER) === '2' ? data : snake(data);
 }
 
 // Chạy một thao tác, báo lỗi bằng toast, trả về null nếu thất bại
@@ -220,23 +227,31 @@ async function act(fn) {
   }
 }
 
-const productBody = (p) => ({
-  // product service/repository nhận camelCase; response vẫn được chuẩn hóa
-  // về snake_case bởi api().
-  brandId: p.brand_id,
-  name: p.name,
-  storage: p.storage,
-  color: p.p_color,
-  description: p.description,
-  price: p.price,
-  quantity: p.quantity,
-  imageUrl: p.image_url,
-  status: stOut(p.status),
-  ...(FEATURES.extraProductColumns && { specs: p.specs, gallery: p.gallery }),
-});
+const productBody = (p) => {
+  const body = {};
+  for (const key of ['brand_id', 'name', 'storage', 'p_color', 'description', 'price', 'quantity', 'image_url', 'status']) {
+    if (p[key] !== undefined) body[key] = key === 'status' ? stOut(p[key]) : p[key];
+  }
+  if (FEATURES.extraProductColumns) Object.assign(body, { specs: p.specs, gallery: p.gallery });
+  return body;
+};
+
+const reportQuery = (filters) => {
+  const params = new URLSearchParams();
+  if (filters.startDate) params.set('start_date', filters.startDate);
+  if (filters.endDate) params.set('end_date', filters.endDate);
+  return params.size ? '?' + params.toString() : '';
+};
 
 /* ---------- 6. Các hàm gọi API (S) - mỗi hàm ứng với endpoint trong tài liệu nhóm ---------- */
 const S = {
+  async currentUser() {
+    const raw = objOf(await api('/auth/me'));
+    const type = raw.type === 'EMPLOYEE' ? 'e' : 'c';
+    const user = type === 'e' ? nEmployee(raw) : nCustomer(raw);
+    setSession(sessionStorage.getItem(TOKEN_KEY), { ...user, type });
+    return CUR;
+  },
   // Xác thực: khách -> /auth/login, thử tiếp /auth/employee-login nếu không phải khách
   async login(username, password) {
     const attempt = async (path, type) => sessionOf(await api(path, 'POST', { username, password }), type);
@@ -248,16 +263,16 @@ const S = {
       try {
         s = await attempt('/auth/employee/login', 'e');
       } catch (e2) {
-        if (!e2.status || e2.status >= 500) throw e2;
+        if (!e2.status || e2.status >= 500 || e2.status === 429) throw e2;
+        if (e.status === 429) throw e;
         throw new Error('Sai tên đăng nhập hoặc mật khẩu');
       }
     }
     setSession(s.token, s.user);
   },
   async register(o) {
-    // auth service nhận camelCase (khác với customer CRUD nhận snake_case)
     await api('/auth/customer/register', 'POST', {
-      fullName: o.full_name,
+      full_name: o.full_name,
       username: o.username,
       password: o.password,
       phone: o.phone,
@@ -271,7 +286,7 @@ const S = {
     return { type: 'c', ...u };
   },
   async profileSave(o) {
-    await api(`/customers/${ses.id}`, 'PUT', o);
+    await api(`/customers/${ses.id}`, 'PATCH', o);
     const u = await S.profile();
     setSession(sessionStorage.getItem(TOKEN_KEY), u);
     return u;
@@ -283,7 +298,7 @@ const S = {
   },
   brandSave(id, o) {
     const body = { name: o.name, description: o.description, status: stOut(o.status) };
-    return id ? api(`/brands/${id}`, 'PUT', body) : api('/brands', 'POST', body);
+    return id ? api(`/brands/${id}`, 'PATCH', body) : api('/brands', 'POST', body);
   },
   brandDelete: (id) => api(`/brands/${id}`, 'DELETE'),
 
@@ -311,6 +326,9 @@ const S = {
     }
     return products.map(nProduct);
   },
+  async product(id) {
+    return nProduct(objOf(await api(`/products/${id}`)));
+  },
   productSave(id, p) {
     return id ? api(`/products/${id}`, 'PATCH', productBody(p)) : api('/products', 'POST', productBody(p));
   },
@@ -323,9 +341,11 @@ const S = {
         id: i.id,
         product_id: i.product_id ?? i.product?.id,
         quantity: num(i.quantity),
+        product_name: i.product_name,
+        price: num(i.price),
       }));
     },
-    add: (productId, quantity) => api(`/customers/${ses.id}/cart`, 'POST', { productId, quantity }),
+    add: (productId, quantity) => api(`/customers/${ses.id}/cart`, 'POST', { product_id: productId, quantity }),
     set: (productId, quantity) => api(`/customers/${ses.id}/cart/${productId}`, 'PUT', { quantity }),
     remove: (productId) => api(`/customers/${ses.id}/cart/${productId}`, 'DELETE'),
     checkout: (shipping_address) => api(`/customers/${ses.id}/checkout`, 'POST', { shipping_address }),
@@ -339,35 +359,44 @@ const S = {
   cancelMyOrder: (id, cancel_reason) => api(`/customers/${ses.id}/orders/${id}/cancel`, 'PUT', { cancel_reason }),
 
   // Đơn hàng (nhân viên)
-  async orders() {
-    return listOf(await api('/orders')).map(nOrder);
+  async orders(filters = {}) {
+    return listOf(await api('/orders' + reportQuery(filters))).map(nOrder);
   },
   async order(id) {
     return nOrder(objOf(await api(`/orders/${id}`)));
   },
   orderAction: (id, action, body) => api(`/orders/${id}/${action}`, 'PUT', body), // approve | complete | cancel
-  async orderStats() {
-    return objOf(await api('/orders/stats'));
+  async orderStats(filters = reportFilters) {
+    return objOf(await api('/orders/stats' + reportQuery(filters)));
   },
-  // Bán tại quầy: tạo đơn thủ công -> duyệt -> hoàn thành (hóa đơn tự sinh).
-  // Body của POST /orders chưa có trong tài liệu: đây là giả định, cần nhóm xác nhận
-  async posSale({ id: customer_id, name, phone, items }) {
-    const created = objOf(await api('/orders', 'POST', { customer_id, customer_name: name, customer_phone: phone, shipping_address: '', items }));
-    const id = pick(created, ['id', 'order_id']) ?? created.order?.id;
-    if (!id) throw new Error('POST /orders không trả về id đơn hàng (xem API_SYNC.md)');
-    await api(`/orders/${id}/approve`, 'PUT');
-    await api(`/orders/${id}/complete`, 'PUT');
-    return { id, order_code: created.order_code };
+  async posSale({ id: customer_id, name, phone, items, order_code }) {
+    try {
+      return objOf(await api('/orders', 'POST', {
+        order_code, customer_id, customer_name: name, customer_phone: phone,
+        shipping_address: '', items, complete_now: true,
+      }));
+    } catch (error) {
+      if (!order_code || ses?.t !== 'e') throw error;
+      // A response may have been lost after commit. Recover by this attempt's unique code.
+      const orders = await api('/orders?search=' + encodeURIComponent(order_code)).catch(() => []);
+      const completed = listOf(orders).find((order) =>
+        order.order_code === order_code && order.employee_id === ses?.id && order.status === 'COMPLETED');
+      if (!completed) throw error;
+      return completed;
+    }
   },
 
-  async invoices() {
-    return listOf(await api('/invoices')).map(nInvoice);
+  async invoices(filters = reportFilters) {
+    return listOf(await api('/invoices' + reportQuery(filters))).map(nInvoice);
   },
   async customers() {
     return listOf(await api('/customers')).map(nCustomer);
   },
 
   // Nhân viên (xóa = khóa tài khoản, status INACTIVE)
+  async roles() {
+    return listOf(await api('/roles'));
+  },
   async employees() {
     return listOf(await api('/employees')).map(nEmployee);
   },
@@ -392,9 +421,11 @@ const S = {
 /* ---------- 7. Nạp dữ liệu cho trang, theo quyền của người đăng nhập ---------- */
 async function loadData() {
   restoreSession();
+  if (ses) await S.currentUser();
+  if (ses?.t == 'e') db.roles = await S.roles();
   const isAdminPage = ses?.t == 'e' && PAGE == 'admin';
-  const isAdmin = isAdminPage && roleOf(CUR) == 'ADMIN';
-  const productsLoader = isAdmin ? S.adminProducts() : S.products();
+  const managesProducts = isAdminPage && ['ADMIN', 'MANAGER'].includes(roleOf(CUR));
+  const productsLoader = managesProducts ? S.adminProducts() : S.products();
   const jobs = [S.brands().then((r) => (db.brands = r)), productsLoader.then((r) => (db.products = r))];
   if (ses?.t == 'c') {
     jobs.push(
@@ -415,6 +446,18 @@ async function loadData() {
     }
   }
   await Promise.all(jobs);
+  if (PAGE === 'product') {
+    const id = Number(new URLSearchParams(location.search).get('id'));
+    if (Number.isSafeInteger(id) && id > 0) {
+      try {
+        const product = await S.product(id);
+        db.products = [...db.products.filter((p) => p.id !== id), product];
+      } catch (error) {
+        if (error.status !== 404) throw error;
+        db.products = db.products.filter((p) => p.id !== id);
+      }
+    }
+  }
 
   // Giỏ hàng khách chưa đăng nhập chỉ nằm tạm trong trình duyệt, gộp vào tài khoản khi đăng nhập
   try {

@@ -44,7 +44,7 @@ const FIELDS = {
       'role_id',
       'Vai trò',
       'select',
-      () => db.roles.map(r => [r.id, r.name])
+      () => [['', 'Chọn vai trò'], ...db.roles.map(r => [r.id, r.name])]
     ],
     [
       'status',
@@ -76,7 +76,7 @@ function aCrud(c) {
         ph(p, 's'),
         esc(p.name),
         esc(brand(p.brand_id)),
-        p.storage,
+        esc(p.storage),
         esc(p.p_color),
         money(p.price),
         p.quantity + ' ' + stock(p),
@@ -94,6 +94,7 @@ function aCrud(c) {
         esc(e.full_name),
         esc(e.username),
         esc(e.phone),
+        esc(e.email),
         esc(db.roles.find(r => r.id == e.role_id)?.name),
         e.status == 'active' ? 'Đang làm' : 'Khóa'
       ]
@@ -122,6 +123,7 @@ function aCrud(c) {
         'Họ tên',
         'Tài khoản',
         'SĐT',
+        'Email',
         'Vai trò',
         'Trạng thái'
       ]
@@ -174,12 +176,12 @@ function ptbl() {
     ph(p, 's'),
     `<a href="product.html?id=${ p.id }">${ esc(p.name) }</a>`,
     esc(brand(p.brand_id)),
-    p.storage,
+    esc(p.storage),
     esc(p.p_color),
     money(p.price),
     p.quantity + ' ' + stock(p),
     `<button class="ghost sm" onclick="togP(${ p.id })">${ p.status == 'active' ? 'Đang bán' : 'Đang ẩn' }</button>`,
-    `<button class="ghost sm" onclick="pform(${ p.id })">Sửa</button>${ p.status == 'active' ? ` <button class="dng sm" onclick="del('products',${ p.id })">Xóa</button>` : '' }`
+    `<button class="ghost sm" onclick="pform(${ p.id })">Sửa</button> <button class="dng sm" onclick="del('products',${ p.id })">Xóa</button>`
   ]));
 }
 
@@ -202,7 +204,7 @@ boot(vAdmin);
 
 // Tổng quan: số liệu do MySQL tính sẵn (GET /api/admin/stats)
 
-FIELDS.employees.splice(4, 0, ['email', 'Email']);
+FIELDS.employees.splice(4, 0, ['email', 'Email', 'email']);
 
 // Tab nào cần quyền gì: Employee xem/xử lý đơn, Manager thêm sản phẩm, hãng, hóa đơn, Admin thêm khách hàng, nhân viên
 const TABS = [
@@ -219,6 +221,7 @@ const tabsFor = () => TABS.filter((t) => RANK[roleKey()] >= RANK[t[2]] && (t[0] 
 
 function vAdmin() {
   const tabs = tabsFor();
+  if (!tabs.length) return '<div class="empty">Tài khoản chưa có vai trò quản trị hợp lệ.</div>';
   if (!tabs.some((t) => t[0] == tab)) tab = tabs[0][0];
   return `<h2>Quản lý cửa hàng</h2>
     <div class="tabs">${tabs.map((t) => `<button class="${tab == t[0] ? 'on' : ''}" onclick="tab='${t[0]}';render()">${t[1]}</button>`).join('')}</div>` + {
@@ -235,10 +238,11 @@ function vAdmin() {
 
 function aOrders() {
   const staff = (o) => o.employee_name || db.employees.find((e) => e.id == o.employee_id)?.full_name || (o.employee_id ? '#' + o.employee_id : '—');
-  return tbl(
+  const orders = ordersInReportPeriod();
+  return (isManager() ? reportBar() + '<p>Danh sách đơn hàng được lọc theo ngày tạo.</p>' : '') + tbl(
     ['Mã đơn', 'Khách', 'Điện thoại', 'Tổng tiền', 'Trạng thái', 'Ngày tạo', 'NV xử lý', ''],
-    db.orders.slice().sort((a, b) => b.id - a.id).map((o) => [
-      o.order_code,
+    orders.slice().sort((a, b) => b.id - a.id).map((o) => [
+      esc(o.order_code),
       esc(o.customer_name),
       esc(o.customer_phone),
       money(o.total_amount),
@@ -253,10 +257,10 @@ function aOrders() {
   );
 }
 
-const aInv = () => tbl(
+const aInv = () => reportBar() + reportWarning() + '<p>Hóa đơn được lọc theo ngày xuất.</p>' + tbl(
   ['Mã hóa đơn', 'Đơn hàng', 'Nhân viên', 'Tổng tiền', 'Ngày xuất'],
   db.invoices.slice().sort((a, b) => b.id - a.id).map((i) => [
-    i.invoice_code,
+    esc(i.invoice_code),
     esc(i.order_code || db.orders.find((o) => o.id == i.order_id)?.order_code || '#' + i.order_id),
     esc(i.employee_name || db.employees.find((e) => e.id == i.employee_id)?.full_name || '—'),
     money(i.total_amount),
@@ -273,6 +277,9 @@ async function saveE(c, id) {
     o[k] = f[2] == 'number' || (f[2] == 'select' && /^\d+$/.test(e.value)) ? +e.value : e.value;
   });
   if (!(o.name || o.full_name)) return toast('Vui lòng nhập tên');
+  if (c == 'employees' && !db.roles.some((r) => String(r.id) === String(o.role_id))) {
+    return toast('Vui lòng chọn vai trò nhân viên hợp lệ');
+  }
   const r = await act(() => (c == 'brands' ? S.brandSave(id, o) : S.employeeSave(id, o)));
   if (!r) return;
   closeM();
@@ -306,14 +313,16 @@ async function saveP(id) {
   const name = g('f2');
   const price = +g('f5');
   if (!name) return toast('Vui lòng nhập tên sản phẩm');
-  if (!(price > 0)) return toast('Giá bán phải lớn hơn 0');
+  if (!Number.isFinite(price) || price < 0) return toast('Giá bán phải là số không âm');
+  const quantity = +g('f6');
+  if (!Number.isInteger(quantity) || quantity < 0) return toast('Tồn kho phải là số nguyên không âm');
   const p = {
     brand_id: +g('f1'),
     name,
     storage: g('f3'),
     p_color: g('f4'),
     price,
-    quantity: Math.max(0, +g('f6') || 0),
+    quantity,
     description: g('f7'),
     specs: $('#f8') ? $('#f8').value : '',
     status: g('f9'),
@@ -371,26 +380,72 @@ function aCare() {
 }
 
 // Tổng quan: doanh thu/số lượng lấy từ GET /orders/stats, còn lại tính từ danh sách đã nạp
+function ordersInReportPeriod() {
+  return db.orders.filter((o) =>
+    (!reportFilters.startDate || o.created_at?.slice(0, 10) >= reportFilters.startDate) &&
+    (!reportFilters.endDate || o.created_at?.slice(0, 10) <= reportFilters.endDate));
+}
+
+function reportBar() {
+  return `<div class="bar">
+    <label>Từ ngày <input id="reportStart" type="date" value="${esc(reportFilters.startDate || '')}"></label>
+    <label>Đến ngày <input id="reportEnd" type="date" value="${esc(reportFilters.endDate || '')}"></label>
+    <button class="pri" onclick="this.disabled=true;applyReportPeriod().finally(()=>this.disabled=false)">Áp dụng</button>
+    <button class="ghost" onclick="this.disabled=true;applyReportPeriod(true).finally(()=>this.disabled=false)">Toàn thời gian</button>
+    <small>Ngày theo giờ Việt Nam (UTC+7).</small>
+  </div>`;
+}
+
+function reportWarning() {
+  const missing = num(db.stats?.undated_completed_orders);
+  if (!missing) return '';
+  const filtered = reportFilters.startDate || reportFilters.endDate;
+  return `<p role="status">Có ${missing} đơn hoàn thành chưa có ngày hoàn thành. ${filtered
+    ? 'Các đơn này chưa được tính vào doanh thu theo khoảng ngày đã chọn.'
+    : 'Các đơn này được tính vào tổng doanh thu toàn thời gian, nhưng chưa thể phân bổ theo ngày.'}</p>`;
+}
+
+async function applyReportPeriod(reset = false) {
+  const filters = {};
+  if (!reset) {
+    if ($('#reportStart').value) filters.startDate = $('#reportStart').value;
+    if ($('#reportEnd').value) filters.endDate = $('#reportEnd').value;
+  }
+  if (filters.startDate && filters.endDate && filters.startDate > filters.endDate) {
+    return toast('Ngày bắt đầu không được sau ngày kết thúc');
+  }
+  const result = await act(async () => {
+    const [stats, invoices] = await Promise.all([S.orderStats(filters), S.invoices(filters)]);
+    return { stats, invoices };
+  });
+  if (!result) return;
+  reportFilters = filters;
+  db.stats = result.stats;
+  db.invoices = result.invoices;
+  render();
+}
+
 function aDash() {
   const s = db.stats || {};
-  const count = (k) => db.orders.filter((o) => o.status == k).length;
-  const revenue = num(pick(s, ['total_revenue', 'revenue'], db.orders.filter((o) => o.status == 'completed').reduce((t, o) => t + o.total_amount, 0)));
-  const orders = num(pick(s, ['total_orders', 'order_count'], db.orders.length));
+  const count = (k) => num(s[k + '_orders']);
+  const revenue = num(s.total_revenue);
+  const orders = num(s.total_orders);
   const customers = pick(s, ['total_customers', 'customer_count'], db.customers.length || '—');
   const products = pick(s, ['total_products', 'product_count'], db.products.length);
   const bs = Object.keys(ST).map((k) => [k, count(k)]);
   const mb = Math.max(1, ...bs.map((x) => x[1]));
-  const recent = db.orders.slice().sort((a, b) => b.id - a.id).slice(0, 5);
+  const recent = ordersInReportPeriod().sort((a, b) =>
+    String(b.created_at).localeCompare(String(a.created_at)) || b.id - a.id).slice(0, 5);
   const low = db.products.filter((p) => p.quantity <= 5);
-  return `<div class="stats">
+  return `${reportBar()}${reportWarning()}<div class="stats">
     <div class="card stat"><b>${money(revenue)}</b><span>Tổng doanh thu</span></div>
-    <div class="card stat"><b>${orders}</b><span>Số đơn hàng</span></div>
+    <div class="card stat"><b>${orders}</b><span>Đơn tạo mới</span></div>
     <div class="card stat"><b>${customers}</b><span>Khách hàng</span></div>
     <div class="card stat"><b>${products}</b><span>Tổng sản phẩm</span></div>
   </div>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">
-    <div class="card"><h3>Đơn hàng theo trạng thái</h3>${bs.map(([k, n]) => `<div class="hb"><span class="t">${ST[k][0]}</span><span class="b" style="width:${n / mb * 55}%"></span>${n}</div>`).join('')}</div>
-    <div class="card"><h3>Đơn hàng gần đây</h3>${recent.map((o) => `<div class="line"><div class="g"><b>${o.order_code}</b><br><small style="color:var(--mute)">${esc(o.customer_name)}</small></div>${stag(o.status)}<b>${money(o.total_amount)}</b></div>`).join('') || '<div class="empty">Chưa có đơn hàng.</div>'}</div>
-    <div class="card"><h3>Cần nhập thêm hàng</h3>${low.map((p) => `<div class="line"><div class="g">${esc(p.name)} ${p.storage}</div>${stock(p) || '<span class="tag bad">Hết hàng</span>'}</div>`).join('') || '<div class="empty">Tồn kho ổn định.</div>'}</div>
+    <div class="card"><h3>Đơn hàng theo trạng thái</h3><p>Đơn chờ theo ngày tạo; xác nhận, hoàn thành và hủy theo ngày chuyển trạng thái. Số liệu phản ánh trạng thái hiện tại của đơn.</p>${bs.map(([k, n]) => `<div class="hb"><span class="t">${ST[k][0]}</span><span class="b" style="width:${n / mb * 55}%"></span>${n}</div>`).join('')}</div>
+    <div class="card"><h3>Đơn hàng gần đây</h3>${recent.map((o) => `<div class="line"><div class="g"><b>${esc(o.order_code)}</b><br><small style="color:var(--mute)">${esc(o.customer_name)}</small></div>${stag(o.status)}<b>${money(o.total_amount)}</b></div>`).join('') || '<div class="empty">Chưa có đơn hàng.</div>'}</div>
+    <div class="card"><h3>Cần nhập thêm hàng</h3>${low.map((p) => `<div class="line"><div class="g">${esc(p.name)} ${esc(p.storage)}</div>${stock(p) || '<span class="tag bad">Hết hàng</span>'}</div>`).join('') || '<div class="empty">Tồn kho ổn định.</div>'}</div>
   </div>`;
 }

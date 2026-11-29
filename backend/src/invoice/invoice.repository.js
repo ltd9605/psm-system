@@ -40,7 +40,7 @@ export async function findInvoices(filters = {}) {
   }
 
   if (filters.endDate) {
-    sql += ` AND i.created_at <= ?`;
+    sql += ` AND i.created_at < DATE_ADD(?, INTERVAL 1 DAY)`;
     params.push(filters.endDate);
   }
 
@@ -82,46 +82,30 @@ export async function findInvoiceById(id) {
   return rows[0] ?? null;
 }
 
-export async function createInvoice(invoice) {
+export async function findInvoiceByOrderId(orderId, connection = pool) {
+  const [rows] = await connection.query(
+    `SELECT id FROM invoices WHERE order_id = ? LIMIT 1`,
+    [orderId],
+  );
+  return rows[0] ?? null;
+}
+
+export async function createInvoice(invoice, connection = pool, completedAt = null) {
   const { invoice_code, order_id, employee_id, total_amount } = invoice;
 
-  const [result] = await pool.query(
+  const [result] = await connection.query(
     `
         INSERT INTO invoices (
             invoice_code,
             order_id,
             employee_id,
-            total_amount
+            total_amount,
+            created_at
         )
-        VALUES (?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
         `,
-    [invoice_code, order_id, employee_id, total_amount],
+    [invoice_code, order_id, employee_id, total_amount, completedAt],
   );
 
   return result.insertId;
-}
-
-export async function updateInvoice(id, invoice) {
-  const { invoice_code, order_id, employee_id, total_amount } = invoice;
-
-  const [result] = await pool.query(
-    `
-        UPDATE invoices
-        SET
-            invoice_code = ?,
-            order_id = ?,
-            employee_id = ?,
-            total_amount = ?
-        WHERE id = ?
-        `,
-    [invoice_code, order_id, employee_id, total_amount, id],
-  );
-
-  return result.affectedRows;
-}
-
-export async function deleteInvoice(id) {
-  const [result] = await pool.query(`DELETE FROM invoices WHERE id = ?`, [id]);
-
-  return result.affectedRows;
 }
