@@ -1,36 +1,15 @@
-﻿-- ==========================================
--- RESET DATABASE CHỈ DÀNH CHO DEV/TEST - MẤT DỮ LIỆU CŨ
 -- ==========================================
-USE psm_system;
-ALTER DATABASE psm_system CHARACTER SET = utf8mb4 COLLATE = utf8mb4_unicode_ci;
-SET NAMES utf8mb4;
-SET FOREIGN_KEY_CHECKS = 0;
-TRUNCATE TABLE `cart_items`;
-TRUNCATE TABLE `carts`;
-TRUNCATE TABLE `invoices`;
-TRUNCATE TABLE `order_items`;
-TRUNCATE TABLE `orders`;
-TRUNCATE TABLE `products`;
-TRUNCATE TABLE `brands`;
-TRUNCATE TABLE `customers`;
-TRUNCATE TABLE `employees`;
-TRUNCATE TABLE `roles`;
-ALTER TABLE `psm_system`.`products` MODIFY `description` TEXT;
-SET FOREIGN_KEY_CHECKS = 1;
+-- DỮ LIỆU MẪU CHO DATABASE PHÁT TRIỂN
+-- Giữ định dạng INSERT INTO ... VALUES và các tài khoản demo có sẵn.
+-- Chỉ dùng với schema mới, chưa có dữ liệu.
+-- ==========================================
 
--- ==========================================
--- DỮ LIỆU DEMO ĐIỆN THOẠI - CẬP NHẬT 23/10/2026
--- 60 biến thể sản phẩm, 5 thương hiệu, các mẫu ra mắt 2025-2026.
--- Giá, số lượng tồn kho và giao dịch là DỮ LIỆU GIẢ LẬP cho mục đích test; không phải báo giá thực tế.
--- image_url là URL ảnh trực tiếp (HTTPS), lấy từ trang hãng/nhà bán/CDN công khai.
--- URL bên thứ ba có thể thay đổi hoặc chặn hotlink trong tương lai; kiểm tra định kỳ trước khi deploy.
--- CẢNH BÁO: Script sẽ TRUNCATE dữ liệu hiện có. Chỉ chạy trong môi trường development/test.
--- ==========================================
+SET NAMES utf8mb4;
+START TRANSACTION;
 
 INSERT INTO `roles` (`name`) VALUES
 ('ADMIN'),
 ('EMPLOYEE'),
-('CUSTOMER'),
 ('MANAGER');
 
 INSERT INTO `brands` (`name`, `description`, `status`) VALUES
@@ -146,32 +125,32 @@ INSERT INTO `products` (`brand_id`, `name`, `storage`, `p_color`, `description`,
 (5, 'vivo V70 FE (8GB RAM) - Xanh Đại Dương', '256GB', 'Xanh Đại Dương', 'vivo V70 FE với camera 200MP, màn hình AMOLED, pin 7000mAh, sạc 90W và RAM 8GB. Phiên bản 256GB, màu Xanh Đại Dương.', 13990000, 66, 'ACTIVE', 'https://dwecxxryy5p59.cloudfront.net/catalogs/7/8/e/6/78e6bcb36cb23d36add3d430d8a939b030b89ba3_Screenshot_2026_04_12_143143.png'),
 (5, 'vivo V70 FE (12GB RAM) - Xanh Đại Dương', '256GB', 'Xanh Đại Dương', 'vivo V70 FE với camera 200MP, màn hình AMOLED, pin 7000mAh, sạc 90W và RAM 12GB. Phiên bản 256GB, màu Xanh Đại Dương.', 15990000, 20, 'ACTIVE', 'https://dwecxxryy5p59.cloudfront.net/catalogs/7/8/e/6/78e6bcb36cb23d36add3d430d8a939b030b89ba3_Screenshot_2026_04_12_143143.png');
 
-INSERT INTO `orders` (`order_code`, `customer_id`, `employee_id`, `customer_name`, `customer_phone`, `shipping_address`, `status`, `total_amount`) VALUES
-('ORD87192', 9, 4, 'Khách hàng 9', '0912000009', 'Số 9 Quận 5, TP.HCM', 'COMPLETED', 59980000),
-('ORD48484', 16, 17, 'Khách hàng 16', '0912000016', 'Số 16 Quận 11, TP.HCM', 'COMPLETED', 29990000),
-('ORD28893', 1, 14, 'Khách hàng 1', '0912000001', 'Số 1 Quận 2, TP.HCM', 'COMPLETED', 53980000),
-('ORD70618', 20, 19, 'Khách hàng 20', '0912000020', 'Số 20 Quận 3, TP.HCM', 'COMPLETED', 22990000),
-('ORD45551', 10, 7, 'Khách hàng 10', '0912000010', 'Số 10 Quận 3, TP.HCM', 'COMPLETED', 61499000),
-('ORD85003', 14, 13, 'Khách hàng 14', '0912000014', 'Số 14 Quận 11, TP.HCM', 'COMPLETED', 97970000),
-('ORD12995', 13, 8, 'Khách hàng 13', '0912000013', 'Số 13 Quận 6, TP.HCM', 'COMPLETED', 15990000),
-('ORD83149', 3, 2, 'Khách hàng 3', '0912000003', 'Số 3 Quận 2, TP.HCM', 'COMPLETED', 109980000),
-('ORD17168', 5, 4, 'Khách hàng 5', '0912000005', 'Số 5 Quận 10, TP.HCM', 'COMPLETED', 75980000),
-('ORD43307', 7, 7, 'Khách hàng 7', '0912000007', 'Số 7 Quận 9, TP.HCM', 'COMPLETED', 119998000),
-('ORD52949', 10, 2, 'Khách hàng 10', '0912000010', 'Số 10 Quận 4, TP.HCM', 'COMPLETED', 79980000),
-('ORD71429', 10, 6, 'Khách hàng 10', '0912000010', 'Số 10 Quận 3, TP.HCM', 'COMPLETED', 94970000),
-('ORD12986', 9, 18, 'Khách hàng 9', '0912000009', 'Số 9 Quận 9, TP.HCM', 'COMPLETED', 231968000),
-('ORD73895', 5, 15, 'Khách hàng 5', '0912000005', 'Số 5 Quận 12, TP.HCM', 'COMPLETED', 105960000),
-('ORD99846', 5, 7, 'Khách hàng 5', '0912000005', 'Số 5 Quận 5, TP.HCM', 'COMPLETED', 101950000),
-('ORD58565', 8, 16, 'Khách hàng 8', '0912000008', 'Số 8 Quận 10, TP.HCM', 'COMPLETED', 80999000),
-('ORD31722', 6, 8, 'Khách hàng 6', '0912000006', 'Số 6 Quận 5, TP.HCM', 'COMPLETED', 53980000),
-('ORD62030', 11, 9, 'Khách hàng 11', '0912000011', 'Số 11 Quận 10, TP.HCM', 'COMPLETED', 27990000),
-('ORD49232', 15, 9, 'Khách hàng 15', '0912000015', 'Số 15 Quận 2, TP.HCM', 'COMPLETED', 29990000),
-('ORD21126', 6, 16, 'Khách hàng 6', '0912000006', 'Số 6 Quận 10, TP.HCM', 'COMPLETED', 305457000),
-('ORD86235', 4, 17, 'Khách hàng 4', '0912000004', 'Số 4 Quận 11, TP.HCM', 'COMPLETED', 161998000),
-('ORD25568', 20, 12, 'Khách hàng 20', '0912000020', 'Số 20 Quận 5, TP.HCM', 'COMPLETED', 295900000),
-('ORD82654', 7, 18, 'Khách hàng 7', '0912000007', 'Số 7 Quận 9, TP.HCM', 'COMPLETED', 33990000),
-('ORD35286', 8, 1, 'Khách hàng 8', '0912000008', 'Số 8 Quận 7, TP.HCM', 'COMPLETED', 18990000),
-('ORD43111', 20, 5, 'Khách hàng 20', '0912000020', 'Số 20 Quận 11, TP.HCM', 'COMPLETED', 76980000);
+INSERT INTO `orders` (`order_code`, `customer_id`, `employee_id`, `customer_name`, `customer_phone`, `shipping_address`, `status`, `total_amount`, `created_at`, `confirmed_at`, `completed_at`) VALUES
+('ORD87192', 9, 4, 'Khách hàng 9', '0912000009', 'Số 9 Quận 5, TP.HCM', 'COMPLETED', 59980000, '2026-11-03 09:00:00', '2026-11-03 09:30:00', '2026-11-03 10:00:00'),
+('ORD48484', 16, 17, 'Khách hàng 16', '0912000016', 'Số 16 Quận 11, TP.HCM', 'COMPLETED', 29990000, '2026-11-04 09:00:00', '2026-11-04 09:30:00', '2026-11-04 10:00:00'),
+('ORD28893', 1, 14, 'Khách hàng 1', '0912000001', 'Số 1 Quận 2, TP.HCM', 'COMPLETED', 53980000, '2026-11-05 09:00:00', '2026-11-05 09:30:00', '2026-11-05 10:00:00'),
+('ORD70618', 20, 19, 'Khách hàng 20', '0912000020', 'Số 20 Quận 3, TP.HCM', 'COMPLETED', 22990000, '2026-11-06 09:00:00', '2026-11-06 09:30:00', '2026-11-06 10:00:00'),
+('ORD45551', 10, 7, 'Khách hàng 10', '0912000010', 'Số 10 Quận 3, TP.HCM', 'COMPLETED', 61499000, '2026-11-07 09:00:00', '2026-11-07 09:30:00', '2026-11-07 10:00:00'),
+('ORD85003', 14, 13, 'Khách hàng 14', '0912000014', 'Số 14 Quận 11, TP.HCM', 'COMPLETED', 97970000, '2026-11-08 09:00:00', '2026-11-08 09:30:00', '2026-11-08 10:00:00'),
+('ORD12995', 13, 8, 'Khách hàng 13', '0912000013', 'Số 13 Quận 6, TP.HCM', 'COMPLETED', 15990000, '2026-11-09 09:00:00', '2026-11-09 09:30:00', '2026-11-09 10:00:00'),
+('ORD83149', 3, 2, 'Khách hàng 3', '0912000003', 'Số 3 Quận 2, TP.HCM', 'COMPLETED', 109980000, '2026-11-10 09:00:00', '2026-11-10 09:30:00', '2026-11-10 10:00:00'),
+('ORD17168', 5, 4, 'Khách hàng 5', '0912000005', 'Số 5 Quận 10, TP.HCM', 'COMPLETED', 75980000, '2026-11-11 09:00:00', '2026-11-11 09:30:00', '2026-11-11 10:00:00'),
+('ORD43307', 7, 7, 'Khách hàng 7', '0912000007', 'Số 7 Quận 9, TP.HCM', 'COMPLETED', 119998000, '2026-11-12 09:00:00', '2026-11-12 09:30:00', '2026-11-12 10:00:00'),
+('ORD52949', 10, 2, 'Khách hàng 10', '0912000010', 'Số 10 Quận 4, TP.HCM', 'COMPLETED', 79980000, '2026-11-13 09:00:00', '2026-11-13 09:30:00', '2026-11-13 10:00:00'),
+('ORD71429', 10, 6, 'Khách hàng 10', '0912000010', 'Số 10 Quận 3, TP.HCM', 'COMPLETED', 94970000, '2026-11-14 09:00:00', '2026-11-14 09:30:00', '2026-11-14 10:00:00'),
+('ORD12986', 9, 18, 'Khách hàng 9', '0912000009', 'Số 9 Quận 9, TP.HCM', 'COMPLETED', 231968000, '2026-11-15 09:00:00', '2026-11-15 09:30:00', '2026-11-15 10:00:00'),
+('ORD73895', 5, 15, 'Khách hàng 5', '0912000005', 'Số 5 Quận 12, TP.HCM', 'COMPLETED', 105960000, '2026-11-16 09:00:00', '2026-11-16 09:30:00', '2026-11-16 10:00:00'),
+('ORD99846', 5, 7, 'Khách hàng 5', '0912000005', 'Số 5 Quận 5, TP.HCM', 'COMPLETED', 101950000, '2026-11-17 09:00:00', '2026-11-17 09:30:00', '2026-11-17 10:00:00'),
+('ORD58565', 8, 16, 'Khách hàng 8', '0912000008', 'Số 8 Quận 10, TP.HCM', 'COMPLETED', 80999000, '2026-11-18 09:00:00', '2026-11-18 09:30:00', '2026-11-18 10:00:00'),
+('ORD31722', 6, 8, 'Khách hàng 6', '0912000006', 'Số 6 Quận 5, TP.HCM', 'COMPLETED', 53980000, '2026-11-19 09:00:00', '2026-11-19 09:30:00', '2026-11-19 10:00:00'),
+('ORD62030', 11, 9, 'Khách hàng 11', '0912000011', 'Số 11 Quận 10, TP.HCM', 'COMPLETED', 27990000, '2026-11-20 09:00:00', '2026-11-20 09:30:00', '2026-11-20 10:00:00'),
+('ORD49232', 15, 9, 'Khách hàng 15', '0912000015', 'Số 15 Quận 2, TP.HCM', 'COMPLETED', 29990000, '2026-11-21 09:00:00', '2026-11-21 09:30:00', '2026-11-21 10:00:00'),
+('ORD21126', 6, 16, 'Khách hàng 6', '0912000006', 'Số 6 Quận 10, TP.HCM', 'COMPLETED', 305457000, '2026-11-22 09:00:00', '2026-11-22 09:30:00', '2026-11-22 10:00:00'),
+('ORD86235', 4, 17, 'Khách hàng 4', '0912000004', 'Số 4 Quận 11, TP.HCM', 'COMPLETED', 161998000, '2026-11-23 09:00:00', '2026-11-23 09:30:00', '2026-11-23 10:00:00'),
+('ORD25568', 20, 12, 'Khách hàng 20', '0912000020', 'Số 20 Quận 5, TP.HCM', 'COMPLETED', 295900000, '2026-11-24 09:00:00', '2026-11-24 09:30:00', '2026-11-24 10:00:00'),
+('ORD82654', 7, 18, 'Khách hàng 7', '0912000007', 'Số 7 Quận 9, TP.HCM', 'COMPLETED', 33990000, '2026-11-25 09:00:00', '2026-11-25 09:30:00', '2026-11-25 10:00:00'),
+('ORD35286', 8, 1, 'Khách hàng 8', '0912000008', 'Số 8 Quận 7, TP.HCM', 'COMPLETED', 18990000, '2026-11-26 09:00:00', '2026-11-26 09:30:00', '2026-11-26 10:00:00'),
+('ORD43111', 20, 5, 'Khách hàng 20', '0912000020', 'Số 20 Quận 11, TP.HCM', 'COMPLETED', 76980000, '2026-11-27 09:00:00', '2026-11-27 09:30:00', '2026-11-27 10:00:00');
 
 INSERT INTO `order_items` (`order_id`, `product_id`, `product_name`, `quantity`, `unit_price`, `subtotal`) VALUES
 (1, 31, 'Xiaomi 17 Ultra - Đen', 1, 29990000, 29990000),
@@ -219,32 +198,32 @@ INSERT INTO `order_items` (`order_id`, `product_id`, `product_name`, `quantity`,
 (25, 44, 'OPPO Find X9 Ultra - Trắng', 1, 35990000, 35990000),
 (25, 51, 'vivo X300 Ultra - Trắng Snow Peak', 1, 40990000, 40990000);
 
-INSERT INTO `invoices` (`invoice_code`, `order_id`, `employee_id`, `total_amount`) VALUES
-('INV80240', 1, 7, 59980000),
-('INV57279', 2, 15, 29990000),
-('INV39143', 3, 15, 53980000),
-('INV94861', 4, 18, 22990000),
-('INV75485', 5, 15, 61499000),
-('INV69550', 6, 19, 97970000),
-('INV39124', 7, 17, 15990000),
-('INV21589', 8, 19, 109980000),
-('INV77736', 9, 9, 75980000),
-('INV44277', 10, 16, 119998000),
-('INV83248', 11, 16, 79980000),
-('INV17143', 12, 18, 94970000),
-('INV29878', 13, 9, 231968000),
-('INV57026', 14, 12, 105960000),
-('INV17519', 15, 16, 101950000),
-('INV15923', 16, 5, 80999000),
-('INV56105', 17, 19, 53980000),
-('INV67762', 18, 4, 27990000),
-('INV13496', 19, 6, 29990000),
-('INV48856', 20, 4, 305457000),
-('INV18622', 21, 3, 161998000),
-('INV38168', 22, 20, 295900000),
-('INV44039', 23, 17, 33990000),
-('INV86478', 24, 2, 18990000),
-('INV56513', 25, 18, 76980000);
+INSERT INTO `invoices` (`invoice_code`, `order_id`, `employee_id`, `total_amount`, `created_at`) VALUES
+('INV80240', 1, 7, 59980000, '2026-11-03 10:00:00'),
+('INV57279', 2, 15, 29990000, '2026-11-04 10:00:00'),
+('INV39143', 3, 15, 53980000, '2026-11-05 10:00:00'),
+('INV94861', 4, 18, 22990000, '2026-11-06 10:00:00'),
+('INV75485', 5, 15, 61499000, '2026-11-07 10:00:00'),
+('INV69550', 6, 19, 97970000, '2026-11-08 10:00:00'),
+('INV39124', 7, 17, 15990000, '2026-11-09 10:00:00'),
+('INV21589', 8, 19, 109980000, '2026-11-10 10:00:00'),
+('INV77736', 9, 9, 75980000, '2026-11-11 10:00:00'),
+('INV44277', 10, 16, 119998000, '2026-11-12 10:00:00'),
+('INV83248', 11, 16, 79980000, '2026-11-13 10:00:00'),
+('INV17143', 12, 18, 94970000, '2026-11-14 10:00:00'),
+('INV29878', 13, 9, 231968000, '2026-11-15 10:00:00'),
+('INV57026', 14, 12, 105960000, '2026-11-16 10:00:00'),
+('INV17519', 15, 16, 101950000, '2026-11-17 10:00:00'),
+('INV15923', 16, 5, 80999000, '2026-11-18 10:00:00'),
+('INV56105', 17, 19, 53980000, '2026-11-19 10:00:00'),
+('INV67762', 18, 4, 27990000, '2026-11-20 10:00:00'),
+('INV13496', 19, 6, 29990000, '2026-11-21 10:00:00'),
+('INV48856', 20, 4, 305457000, '2026-11-22 10:00:00'),
+('INV18622', 21, 3, 161998000, '2026-11-23 10:00:00'),
+('INV38168', 22, 20, 295900000, '2026-11-24 10:00:00'),
+('INV44039', 23, 17, 33990000, '2026-11-25 10:00:00'),
+('INV86478', 24, 2, 18990000, '2026-11-26 10:00:00'),
+('INV56513', 25, 18, 76980000, '2026-11-27 10:00:00');
 
 INSERT INTO `carts` (`customer_id`) VALUES
 (1),
@@ -315,12 +294,4 @@ INSERT INTO `cart_items` (`cart_id`, `product_id`, `quantity`) VALUES
 (7, 52, 3),
 (8, 12, 1);
 
-
--- ==========================================
--- KIỂM TRA DỮ LIỆU SAU KHI IMPORT (READ-ONLY)
--- ==========================================
--- SELECT b.name AS brand, COUNT(*) AS products_count FROM products p JOIN brands b ON b.id = p.brand_id GROUP BY b.id, b.name;
--- SELECT o.id, o.order_code, o.total_amount, SUM(oi.subtotal) AS items_total
--- FROM orders o LEFT JOIN order_items oi ON oi.order_id = o.id
--- GROUP BY o.id, o.order_code, o.total_amount
--- HAVING o.total_amount <> COALESCE(SUM(oi.subtotal),0);
+COMMIT;
