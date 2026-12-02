@@ -180,7 +180,7 @@ function goBrand(id) {
 }
 
 function pcard(p) {
-  return `<div class="card pc" onclick="pdetail(${ p.id })">
+  return `<div class="card pc product-card" onclick="pdetail(${ p.id })">
     <span class="dc">-${ disc(p) }%</span>${ ph(p) }<div class="nm">${ esc(p.name) }</div>
     <div class="meta">${ esc(p.storage) } · ${ esc(p.p_color) }</div>
     <div class="pr">${ money(p.price) } <span class="old">${ money(oldP(p)) }</span>
@@ -416,8 +416,14 @@ try {
 function hsearch(v) {
   F.q = v;
   persistF();
-  if (PAGE == 'store' && $('#pl'))
+  const results = $('#pl');
+  if (PAGE == 'store' && results) {
     list2();
+    if (v.trim()) {
+      results.style.scrollMarginTop = `${$('#hd').offsetHeight + 16}px`;
+      results.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
 }
 
 function goBrand(id) {

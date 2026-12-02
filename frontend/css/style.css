@@ -265,8 +265,20 @@ a:focus-visible {
   gap: 6px;
 }
 
+.pc > .ph {
+  width: 100%;
+  height: 180px;
+  aspect-ratio: auto;
+  flex: none;
+}
+
 .pc .nm {
+  min-height: 3em;
   font-weight: 700;
+}
+
+.pc > .pri {
+  margin-top: auto;
 }
 
 .pc .pr {
@@ -280,11 +292,15 @@ a:focus-visible {
 }
 
 .ph {
+  position: relative;
+  min-width: 0;
+  flex-shrink: 0;
   aspect-ratio: 1.15;
   display: grid;
   place-items: center;
   background: var(--soft);
   border-radius: 10px;
+  overflow: hidden;
 }
 
 .ph i {
@@ -848,6 +864,23 @@ header.sc {
   color: var(--ink);
 }
 
+/* Share content rows so wrapped names, prices and stock labels stay aligned. */
+@supports (grid-template-rows: subgrid) {
+  .grid > .product-card,
+  .fr > .product-card {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 7;
+  }
+
+  .fr {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 210px;
+    grid-template-rows: repeat(7, auto);
+  }
+}
+
 .tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -1045,8 +1078,11 @@ header.sc {
 }
 
 .ph img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
+  padding: 8px;
   object-fit: contain;
   border-radius: 10px;
   display: block;
@@ -1076,6 +1112,8 @@ header.sc {
 }
 
 .mi {
+  position: relative;
+  min-width: 0;
   background: var(--soft);
   border-radius: 16px;
   overflow: hidden;
@@ -1083,8 +1121,12 @@ header.sc {
 }
 
 .mi img {
+  position: absolute;
+  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
+  padding: 16px;
   object-fit: contain;
   transition: transform .4s;
 }
@@ -1116,9 +1158,10 @@ header.sc {
 }
 
 .th img {
+  display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 .sp td {
